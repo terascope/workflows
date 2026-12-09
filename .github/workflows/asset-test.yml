@@ -6,11 +6,21 @@ on:
       teraslice-cli-version:
         required: true
         type: string
+      # JSON map of node major version to a teraslice docker image tarball artifact url, e.g.
+      # '{"26": "https://github.com/terascope/teraslice/actions/runs/<run_id>/artifacts/<artifact_id>"}'
+      # Used by test-e2e for node versions without a published teraslice image
+      teraslice-image-artifacts:
+        required: false
+        type: string
+        default: '{}'
     secrets:
       DOCKER_USERNAME:
         required: true
       DOCKER_PASSWORD:
         required: true
+      # Needs actions:read on the repo the artifact lives in, defaults to GITHUB_TOKEN
+      TERASLICE_IMAGE_ARTIFACT_TOKEN:
+        required: false
 
 permissions: {}
 
@@ -180,6 +190,31 @@ jobs:
         run: |
           calculatedSha=$(git rev-parse --short "$HEAD_SHA")
           echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_OUTPUT
+      - name: Load Teraslice image from artifact
+        if: fromJSON(inputs.teraslice-image-artifacts)[format('{0}', matrix.node-version)]
+        env:
+          ARTIFACT_URL: ${{ fromJSON(inputs.teraslice-image-artifacts)[format('{0}', matrix.node-version)] }}
+          TOKEN: ${{ secrets.TERASLICE_IMAGE_ARTIFACT_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$ARTIFACT_URL" =~ ^https://github\.com/([^/]+/[^/]+)/actions/runs/[0-9]+/artifacts/([0-9]+)$ ]]; then
+            echo "::error::Invalid teraslice image artifact url: $ARTIFACT_URL"
+            exit 1
+          fi
+          ARTIFACT_DIR="$RUNNER_TEMP/teraslice-image"
+          mkdir -p "$ARTIFACT_DIR"
+          curl -fsSL -H "Authorization: Bearer $TOKEN" \
+            "https://api.github.com/repos/${BASH_REMATCH[1]}/actions/artifacts/${BASH_REMATCH[2]}/zip" \
+            -o "$ARTIFACT_DIR/artifact.zip"
+          unzip -q "$ARTIFACT_DIR/artifact.zip" -d "$ARTIFACT_DIR"
+          TARBALL=$(find "$ARTIFACT_DIR" -name '*.tar' | head -n 1)
+          IMAGE=$(docker load -i "$TARBALL" | sed -n 's/^Loaded image: //p' | head -n 1)
+          if [[ -z "$IMAGE" ]]; then
+            echo "::error::No tagged image found in $TARBALL"
+            exit 1
+          fi
+          echo "Using teraslice image $IMAGE"
+          echo "TERASLICE_IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Test e2e
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
