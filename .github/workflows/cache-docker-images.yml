@@ -42,6 +42,8 @@ jobs:
 
     - name: Create Docker Image List
       id: image-list
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         pnpm docker:listImages
         cat ./images/image-list.txt

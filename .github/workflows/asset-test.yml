@@ -75,6 +75,8 @@ jobs:
       - run: pnpm install && pnpm run setup
       - run: pnpm lint
       - name: Create Docker Image List
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pnpm docker:listImages
           cat ./images/image-list.txt
@@ -153,6 +155,8 @@ jobs:
           password: ${{ secrets.DOCKER_PASSWORD }}
       - run: pnpm install && pnpm run setup
       - name: Create Docker Image List
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pnpm docker:listImages
           cat ./images/image-list.txt
@@ -218,6 +222,8 @@ jobs:
       - run: pnpm install && pnpm run setup
       - run: pnpm lint
       - name: Create Docker Image List
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pnpm docker:listImages
           cat ./images/image-list.txt
